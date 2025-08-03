@@ -21,3 +21,13 @@
 2025-08-03 20:09:21,988 - INFO - Starting summarization process
 2025-08-03 20:09:22,929 - WARNING - Xet Storage is enabled for this repo, but the 'hf_xet' package is not installed. Falling back to regular HTTP download. For better performance, install the package with: `pip install huggingface_hub[hf_xet]` or `pip install hf_xet`
 2025-08-03 20:11:18,967 - INFO - Starting FastAPI server
+2025-08-03 20:11:56,597 - INFO - Incoming request: POST http://127.0.0.1:8001/summarize/
+2025-08-03 20:11:56,599 - INFO - Starting PDF processing for file: AI_Technology_Short_Overview.pdf
+2025-08-03 20:11:56,600 - INFO - Attempting to read PDF file
+2025-08-03 20:11:56,603 - INFO - Processed 1 pages, extracted text from 1 pages
+2025-08-03 20:11:56,603 - INFO - Text extraction completed in 0.00 seconds
+2025-08-03 20:11:56,603 - INFO - Extracted text length: 785 characters
+2025-08-03 20:11:56,603 - INFO - Starting summarization process
+2025-08-03 20:12:45,718 - INFO - Summarization completed in 49.11 seconds
+2025-08-03 20:12:45,718 - INFO - Summary length: 254 characters
+2025-08-03 20:12:45,719 - INFO - Response status: 200
