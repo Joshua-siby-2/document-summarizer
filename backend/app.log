@@ -1,0 +1,23 @@
+2025-08-03 20:01:22,693 - INFO - Starting FastAPI server
+2025-08-03 20:01:41,284 - INFO - Incoming request: POST http://127.0.0.1:8001/summarize/
+2025-08-03 20:01:41,286 - INFO - Starting PDF processing for file: file
+2025-08-03 20:01:41,286 - ERROR - Invalid file type: None
+2025-08-03 20:01:41,286 - INFO - Response status: 400
+2025-08-03 20:04:07,809 - INFO - Starting FastAPI server
+2025-08-03 20:04:16,097 - INFO - Incoming request: POST http://127.0.0.1:8001/summarize/
+2025-08-03 20:04:16,099 - INFO - Starting PDF processing for file: file
+2025-08-03 20:04:16,099 - INFO - Attempting to read PDF file
+2025-08-03 20:04:16,104 - INFO - Processed 2 pages, extracted text from 2 pages
+2025-08-03 20:04:16,104 - INFO - Text extraction completed in 0.00 seconds
+2025-08-03 20:04:16,104 - INFO - Extracted text length: 2015 characters
+2025-08-03 20:04:16,104 - INFO - Starting summarization process
+2025-08-03 20:09:08,792 - INFO - Starting FastAPI server
+2025-08-03 20:09:21,983 - INFO - Incoming request: POST http://127.0.0.1:8001/summarize/
+2025-08-03 20:09:21,985 - INFO - Starting PDF processing for file: AI_Technology_Short_Overview.pdf
+2025-08-03 20:09:21,985 - INFO - Attempting to read PDF file
+2025-08-03 20:09:21,988 - INFO - Processed 1 pages, extracted text from 1 pages
+2025-08-03 20:09:21,988 - INFO - Text extraction completed in 0.00 seconds
+2025-08-03 20:09:21,988 - INFO - Extracted text length: 785 characters
+2025-08-03 20:09:21,988 - INFO - Starting summarization process
+2025-08-03 20:09:22,929 - WARNING - Xet Storage is enabled for this repo, but the 'hf_xet' package is not installed. Falling back to regular HTTP download. For better performance, install the package with: `pip install huggingface_hub[hf_xet]` or `pip install hf_xet`
+2025-08-03 20:11:18,967 - INFO - Starting FastAPI server
