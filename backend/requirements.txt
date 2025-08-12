@@ -1,3 +1,7 @@
 fastapi
-uvicorn
+uvicorn[standard]
+streamlit
+transformers
+torch
 PyPDF2
+scikit-learn

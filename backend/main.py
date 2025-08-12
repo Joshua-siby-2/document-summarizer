@@ -1,109 +1,128 @@
 from fastapi import FastAPI, File, UploadFile, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 from PyPDF2 import PdfReader
-from typing import Optional
+from datetime import datetime, timezone  # Updated datetime import
+import os
+import uuid
+import logging
+from typing import List, Dict
+
+# local llm helpers
 import sys
 import os
-import logging
-from datetime import datetime
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.StreamHandler(),
-        logging.FileHandler('app.log')
-    ]
-)
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from llm.huggingface_client import summarize_text, answer_question_over_chunks, chunk_text
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from llm.huggingface_client import summarize_text
-
 app = FastAPI()
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+# In-memory store: maps doc_id -> {"text": ..., "chunks": [...], "meta": ...}
+DOC_STORE: Dict[str, Dict] = {}
 
 
-@app.middleware("http")
-async def log_requests(request, call_next):
-    logger.info(f"Incoming request: {request.method} {request.url}")
-    try:
-        response = await call_next(request)
-        logger.info(f"Response status: {response.status_code}")
-        return response
-    except Exception as e:
-        logger.error(f"Request failed: {str(e)}")
-        raise
+class QARequest(BaseModel):
+    doc_id: str
+    question: str
 
 
 @app.post("/summarize/")
 async def summarize_pdf(file: UploadFile = File(...)):
-    """
-    Accepts a PDF file, extracts the text, and returns a summary.
-    """
     logger.info(f"Starting PDF processing for file: {file.filename}")
+    try:
+        logger.info("Attempting to read PDF file...")
+        pdf_reader = PdfReader(file.file)
+        logger.info("PDF file read successfully")
+    except Exception as e:
+        logger.error(f"Failed to read PDF: {e}")
+        raise HTTPException(status_code=400, detail=f"Invalid PDF: {e}")
 
-    # Validate file type
-    # if file.content_type != "application/pdf":
-    #     error_msg = f"Invalid file type: {file.content_type}"
-    #     logger.error(error_msg)
-    #     raise HTTPException(status_code=400, detail=error_msg)
+    logger.info("Extracting text from PDF pages...")
+    text = []
+    page_count = 0
+    extracted_pages = 0
+    for page in pdf_reader.pages:
+        page_count += 1
+        page_text = page.extract_text()
+        if page_text:
+            extracted_pages += 1
+            text.append(page_text)
+        logger.debug(f"Processed page {page_count} - extracted: {bool(page_text)}")
+
+    full_text = "\n\n".join(text).strip()
+    if not full_text:
+        logger.error("No text could be extracted from PDF")
+        raise HTTPException(status_code=400, detail="No text could be extracted from PDF")
+
+    logger.info(f"Extracted text from {extracted_pages}/{page_count} pages")
+
+    # Summarize
+    try:
+        logger.info("Starting summarization process...")
+        summary = summarize_text(full_text)
+        logger.info("Summarization completed successfully")
+    except Exception as e:
+        logger.error(f"Summarization failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+    # Create chunks and store for QA
+    logger.info("Creating text chunks for QA...")
+    chunks = chunk_text(full_text)
+
+    # Generate doc_id here before using it
+    doc_id = str(uuid.uuid4())
+
+    # store - using timezone-aware datetime
+    DOC_STORE[doc_id] = {
+        "filename": file.filename,
+        "text": full_text,
+        "chunks": chunks,
+        "created_at": datetime.now(timezone.utc).isoformat()  # Fixed datetime usage
+    }
+
+    logger.info(f"Stored document {file.filename} as {doc_id} with {len(chunks)} chunks")
+    logger.info("PDF processing completed successfully")
+
+    return {"summary": summary, "doc_id": doc_id, "page_count": page_count, "extracted_pages": extracted_pages}
+
+
+@app.post("/qa/")
+async def qa(request: QARequest):
+    logger.info(f"Starting QA processing for document {request.doc_id}")
+    payload = request.model_dump()  # Changed from .dict() to .model_dump()
+    doc_id = payload.get("doc_id")
+    question = payload.get("question")
+
+    if doc_id not in DOC_STORE:
+        logger.error(f"Document ID not found: {doc_id}")
+        raise HTTPException(status_code=404, detail="Document id not found")
+
+    doc = DOC_STORE[doc_id]
+    chunks = doc["chunks"]
 
     try:
-        # Process PDF
-        logger.info("Attempting to read PDF file")
-        start_time = datetime.now()
-
-        pdf_reader = PdfReader(file.file)
-        text = ""
-        page_count = 0
-        extracted_pages = 0
-
-        for page in pdf_reader.pages:
-            page_count += 1
-            page_text = page.extract_text()
-            if page_text:
-                extracted_pages += 1
-                text += page_text
-
-        logger.info(f"Processed {page_count} pages, extracted text from {extracted_pages} pages")
-        logger.info(f"Text extraction completed in {(datetime.now() - start_time).total_seconds():.2f} seconds")
-
-        # Validate extracted text
-        if not text.strip():
-            error_msg = "No text could be extracted from the PDF"
-            logger.error(error_msg)
-            raise HTTPException(status_code=400, detail=error_msg)
-
-        logger.info(f"Extracted text length: {len(text)} characters")
-        logger.debug(f"First 200 chars: {text[:200]}...")  # Only in debug mode
-
-        # Generate summary
-        logger.info("Starting summarization process")
-        summary_start = datetime.now()
-
-        try:
-            summary = summarize_text(text)
-            logger.info(f"Summarization completed in {(datetime.now() - summary_start).total_seconds():.2f} seconds")
-            logger.info(f"Summary length: {len(summary)} characters")
-            logger.debug(f"Summary content: {summary}")  # Only in debug mode
-
-            return {"summary": summary}
-
-        except Exception as e:
-            error_msg = f"Summarization failed: {str(e)}"
-            logger.error(error_msg)
-            raise HTTPException(status_code=500, detail=error_msg)
-
-    except HTTPException:
-        raise  # Re-raise HTTP exceptions as they're already logged
-
+        logger.info("Retrieving relevant chunks and generating answer...")
+        answer, top_chunks = answer_question_over_chunks(question, chunks)  # Removed top_k parameter
+        logger.info("QA processing completed successfully")
+        return {"answer": answer, "source_chunks": top_chunks}
     except Exception as e:
-        error_msg = f"Unexpected error processing PDF: {str(e)}"
-        logger.error(error_msg, exc_info=True)
-        raise HTTPException(status_code=500, detail=error_msg)
+        logger.error(f"QA failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# Simple health
+@app.get("/healthz")
+async def healthz():
+    logger.debug("Health check endpoint called")
+    return {"status": "ok"}
 
 
 if __name__ == "__main__":
     import uvicorn
-    logger.info("Starting FastAPI server")
-    uvicorn.run(app, host="0.0.0.0", port=8001, log_level="info")
+
+    logger.info("Starting FastAPI server...")
+    uvicorn.run(app, host="0.0.0.0", port=8001)
