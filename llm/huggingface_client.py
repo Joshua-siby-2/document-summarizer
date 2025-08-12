@@ -44,39 +44,34 @@ def summarize_text(text: str, max_length: int = 150, min_length: int = 50) -> st
 
 
 def answer_question_over_chunks(question: str, chunks: List[str]) -> tuple:
-    """Answer a question based on a list of text chunks.
-    Returns:
-        tuple: (answer, top_chunks)
-    """
-    logger.info(f"Answering question: {question}")
+    """Improved version that combines information from multiple chunks"""
     try:
         qa = get_qa_pipeline()
         answers = []
-        scored_chunks = []
 
+        # Process all chunks and collect answers
         for chunk in chunks:
             try:
-                answer = qa(question=question, context=chunk)
-                answers.append(answer)
-                scored_chunks.append((answer['score'], chunk))
+                result = qa(question=question, context=chunk)
+                answers.append({
+                    'answer': result['answer'],
+                    'score': result['score'],
+                    'context': chunk
+                })
             except Exception as e:
-                logger.warning(f"Error processing chunk: {e}")
                 continue
 
         if not answers:
-            raise ValueError("No valid answers could be generated from the chunks")
+            return "I couldn't find an answer in the document.", []
 
-        # Get best answer
-        best_answer = max(answers, key=lambda ans: ans['score'])
+        # Combine high-scoring answers
+        answers.sort(key=lambda x: x['score'], reverse=True)
+        combined_answer = "\n".join([ans['answer'] for ans in answers[:3]])
+        top_chunks = [ans['context'] for ans in answers[:3]]
 
-        # Get top 3 chunks by score
-        scored_chunks.sort(reverse=True)
-        top_chunks = [chunk for (score, chunk) in scored_chunks[:3]]
-
-        logger.info(f"Best answer selected with score {best_answer['score']:.4f}")
-        return best_answer['answer'], top_chunks
+        return combined_answer, top_chunks
     except Exception as e:
-        logger.error(f"Error during question answering: {e}", exc_info=True)
+        logger.error(f"QA error: {e}")
         raise
 
 def chunk_text(text: str, chunk_size: int = 1200, overlap: int = 200) -> List[str]:
